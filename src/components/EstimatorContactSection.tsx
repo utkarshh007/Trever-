@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { TREVER_SERVICES } from '../utils/servicesData';
 import { calculateProjectScope } from '../utils/calculator';
-import { validateInquiryForm, InquiryFormData, ValidationErrors } from '../utils/validation';
+import {
+  INQUIRY_FIELD_LIMITS,
+  validateInquiryForm,
+  InquiryFormData,
+  ValidationErrors,
+} from '../utils/validation';
 import { WorkspaceInquiryPayload } from '../utils/workspaceApi';
 import {
   CheckCircle2,
@@ -9,7 +14,6 @@ import {
   MapPin,
   Send,
   AlertCircle,
-  Linkedin,
 } from 'lucide-react';
 import MagneticButton from './MagneticButton';
 import StaggeredHeading from './StaggeredHeading';
@@ -37,60 +41,79 @@ export default function EstimatorContactSection() {
     urgentTimeline: false,
   });
 
+  const updateField = <K extends keyof InquiryFormData>(
+    field: K,
+    value: InquiryFormData[K]
+  ) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    if (field in errors && errors[field as keyof ValidationErrors]) {
+      setErrors(prev => ({ ...prev, [field]: undefined }));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-
-    const validation = validateInquiryForm(formData);
-
-    if (!validation.isValid) {
-      setErrors(validation.errors);
-      setIsSubmitting(false);
-      return;
-    }
-
-    setFormData(validation.sanitizedData);
-    setErrors({});
     setSubmissionError('');
 
-    const serviceTitles = validation.sanitizedData.selectedServices.map(
-      id => TREVER_SERVICES.find(s => s.id === id)?.title || id
-    );
-    const teamSummary = estimate.recommendedTeam
-      .map(m => `${m.role} (×${m.count})`)
-      .join(', ');
-
-    const payload: WorkspaceInquiryPayload = {
-      fullName: validation.sanitizedData.fullName,
-      email: validation.sanitizedData.email,
-      companyName: validation.sanitizedData.companyName,
-      phone: validation.sanitizedData.phone,
-      projectDescription: validation.sanitizedData.projectDescription,
-      selectedServices: serviceTitles,
-      complexity: 'growth',
-      platforms: ['web', 'cloud'],
-      estimatedWeeksMin: estimate.estimatedWeeksMin,
-      estimatedWeeksMax: estimate.estimatedWeeksMax,
-      estimatedCostRange: estimate.estimatedCostRange,
-      recommendedTeamSummary: teamSummary,
-      submittedAtIso: new Date().toISOString(),
-    };
-
     try {
+      const validation = validateInquiryForm(formData);
+
+      if (!validation.isValid) {
+        setErrors(validation.errors);
+        return;
+      }
+
+      setErrors({});
+
+      const serviceTitles = validation.sanitizedData.selectedServices.map(
+        id => TREVER_SERVICES.find(s => s.id === id)?.title || id
+      );
+      const teamSummary = estimate.recommendedTeam
+        .map(m => `${m.role} (×${m.count})`)
+        .join(', ');
+
+      const payload: WorkspaceInquiryPayload = {
+        fullName: validation.sanitizedData.fullName,
+        email: validation.sanitizedData.email,
+        companyName: validation.sanitizedData.companyName,
+        phone: validation.sanitizedData.phone,
+        projectDescription: validation.sanitizedData.projectDescription,
+        selectedServices: serviceTitles,
+        complexity: 'growth',
+        platforms: ['web', 'cloud'],
+        estimatedWeeksMin: estimate.estimatedWeeksMin,
+        estimatedWeeksMax: estimate.estimatedWeeksMax,
+        estimatedCostRange: estimate.estimatedCostRange,
+        recommendedTeamSummary: teamSummary,
+        submittedAtIso: new Date().toISOString(),
+      };
+
       const response = await fetch('/send-demo.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+
       if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error(result?.error || 'We could not send your demo request. Please try again.');
+        throw new Error(
+          result?.error ||
+            `We could not send your demo request (HTTP ${response.status}). Please try again.`
+        );
       }
+
+      setFormData(validation.sanitizedData);
       setIsSubmitted(true);
     } catch (error) {
-      console.error('Demo request submission failed:', error);
       setSubmissionError(
-        error instanceof Error ? error.message : 'We could not send your demo request. Please try again.'
+        error instanceof Error
+          ? error.message
+          : 'We could not send your demo request. Please try again.'
       );
     } finally {
       setIsSubmitting(false);
@@ -152,23 +175,6 @@ export default function EstimatorContactSection() {
                     <div className="text-white font-mono">Gurugram</div>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-3.5">
-                  <div className="p-2.5 rounded-lg bg-[#070b0e] border border-slate-800 text-emerald-400 shrink-0">
-                    <Linkedin className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 flex flex-col gap-0.5">
-                    <div className="text-xs text-slate-400">LinkedIn</div>
-                    <a
-                      href="https://www.linkedin.com/company/trever-si"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-white hover:text-emerald-400 font-mono truncate block"
-                    >
-                      linkedin.com/company/trever-si
-                    </a>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -215,10 +221,21 @@ export default function EstimatorContactSection() {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+                <form
+                  onSubmit={e => {
+                    void handleSubmit(e);
+                  }}
+                  className="flex flex-col gap-5"
+                  noValidate
+                >
                   {submissionError && (
-                    <div role="alert" className="p-3 rounded-xl bg-red-950/40 border border-red-500/50 text-sm text-red-200">
-                      {submissionError}
+                    <div
+                      role="alert"
+                      aria-live="assertive"
+                      className="p-3.5 rounded-xl bg-red-950/40 border border-red-500/50 text-sm text-red-200 flex items-start gap-2.5"
+                    >
+                      <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                      <span>{submissionError}</span>
                     </div>
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -229,9 +246,9 @@ export default function EstimatorContactSection() {
                       <input
                         id="full-name"
                         type="text"
-                        maxLength={100}
+                        maxLength={INQUIRY_FIELD_LIMITS.fullNameMax}
                         value={formData.fullName}
-                        onChange={e => setFormData({ ...formData, fullName: e.target.value })}
+                        onChange={e => updateField('fullName', e.target.value)}
                         placeholder=""
                         className={`w-full px-3.5 py-2.5 rounded-xl bg-[#070b0e] border text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors ${
                           errors.fullName ? 'border-red-500' : 'border-slate-800'
@@ -239,7 +256,7 @@ export default function EstimatorContactSection() {
                       />
                       {errors.fullName && (
                         <span className="text-xs text-red-400 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5" /> {errors.fullName}
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.fullName}
                         </span>
                       )}
                     </div>
@@ -251,9 +268,9 @@ export default function EstimatorContactSection() {
                       <input
                         id="work-email"
                         type="email"
-                        maxLength={254}
+                        maxLength={INQUIRY_FIELD_LIMITS.emailMax}
                         value={formData.email}
-                        onChange={e => setFormData({ ...formData, email: e.target.value })}
+                        onChange={e => updateField('email', e.target.value)}
                         placeholder=""
                         className={`w-full px-3.5 py-2.5 rounded-xl bg-[#070b0e] border text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors ${
                           errors.email ? 'border-red-500' : 'border-slate-800'
@@ -261,7 +278,7 @@ export default function EstimatorContactSection() {
                       />
                       {errors.email && (
                         <span className="text-xs text-red-400 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5" /> {errors.email}
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.email}
                         </span>
                       )}
                     </div>
@@ -275,12 +292,19 @@ export default function EstimatorContactSection() {
                       <input
                         id="company-name"
                         type="text"
-                        maxLength={120}
+                        maxLength={INQUIRY_FIELD_LIMITS.companyNameMax}
                         value={formData.companyName}
-                        onChange={e => setFormData({ ...formData, companyName: e.target.value })}
+                        onChange={e => updateField('companyName', e.target.value)}
                         placeholder=""
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#070b0e] border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors"
+                        className={`w-full px-3.5 py-2.5 rounded-xl bg-[#070b0e] border text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors ${
+                          errors.companyName ? 'border-red-500' : 'border-slate-800'
+                        }`}
                       />
+                      {errors.companyName && (
+                        <span className="text-xs text-red-400 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.companyName}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -290,28 +314,37 @@ export default function EstimatorContactSection() {
                       <input
                         id="phone-number"
                         type="tel"
-                        maxLength={30}
+                        maxLength={INQUIRY_FIELD_LIMITS.phoneMax}
                         value={formData.phone}
-                        onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                        onChange={e => updateField('phone', e.target.value)}
                         placeholder=""
                         className={`w-full px-3.5 py-2.5 rounded-xl bg-[#070b0e] border text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors ${
                           errors.phone ? 'border-red-500' : 'border-slate-800'
                         }`}
                       />
-                      {errors.phone && <span className="text-xs text-red-400">{errors.phone}</span>}
+                      {errors.phone && (
+                        <span className="text-xs text-red-400 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.phone}
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="project-brief" className="text-xs font-mono text-slate-300 block">
-                      Project Brief &amp; Goals <span className="text-emerald-400">*</span>
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="project-brief" className="text-xs font-mono text-slate-300 block">
+                        Project Brief &amp; Goals <span className="text-emerald-400">*</span>
+                      </label>
+                      <span className="text-xs font-mono text-slate-400">
+                        {formData.projectDescription.length}/{INQUIRY_FIELD_LIMITS.projectDescriptionMax}
+                      </span>
+                    </div>
                     <textarea
                       id="project-brief"
                       rows={4}
-                      maxLength={5000}
+                      maxLength={INQUIRY_FIELD_LIMITS.projectDescriptionMax}
                       value={formData.projectDescription}
-                      onChange={e => setFormData({ ...formData, projectDescription: e.target.value })}
+                      onChange={e => updateField('projectDescription', e.target.value)}
                       placeholder="Describe what you want to build, key outcomes, target timeline, or existing systems involved..."
                       className={`w-full px-3.5 py-3 rounded-xl bg-[#070b0e] border text-sm leading-[1.7] text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors no-scrollbar ${
                         errors.projectDescription ? 'border-red-500' : 'border-slate-800'
@@ -319,7 +352,7 @@ export default function EstimatorContactSection() {
                     />
                     {errors.projectDescription && (
                       <span className="text-xs text-red-400 flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5" /> {errors.projectDescription}
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {errors.projectDescription}
                       </span>
                     )}
                   </div>
