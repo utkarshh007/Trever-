@@ -271,6 +271,8 @@ export default function ServicesSection() {
                     alt="Trever Core Logo"
                     width="32"
                     height="32"
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-contain"
                   />
@@ -328,7 +330,7 @@ export default function ServicesSection() {
                     {ICON_MAP[activeService.iconName]}
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-[11px] font-mono text-emerald-400 uppercase tracking-wider">
+                    <span className="text-xs sm:text-sm font-mono text-emerald-400 uppercase tracking-wider">
                       Connected Service Terminal
                     </span>
                     <StaggeredHeading

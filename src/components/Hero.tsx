@@ -139,12 +139,12 @@ export default function Hero() {
           data-sc-parallax="0.35"
           className="hidden lg:flex absolute bottom-8 left-0 right-0 z-30 pointer-events-none justify-between items-end max-w-7xl mx-auto px-6 opacity-80"
         >
-          <div className="flex items-center gap-3 px-3.5 py-2 rounded-lg bg-[#070b0e]/90 border border-slate-800/90 text-[11px] font-mono text-slate-300">
+          <div className="flex items-center gap-3 px-3.5 py-2 rounded-lg bg-[#070b0e]/90 border border-slate-800/90 text-xs font-mono text-slate-300">
             <span className="text-emerald-400 font-semibold">12 CORE DISCIPLINES</span>
             <span aria-hidden="true">·</span>
             <span>CUSTOM SOFTWARE, WEB, MOBILE, CLOUD &amp; AI</span>
           </div>
-          <div className="flex items-center gap-3 px-3.5 py-2 rounded-lg bg-[#070b0e]/90 border border-slate-800/90 text-[11px] font-mono text-slate-300">
+          <div className="flex items-center gap-3 px-3.5 py-2 rounded-lg bg-[#070b0e]/90 border border-slate-800/90 text-xs font-mono text-slate-300">
             <span>5-PHASE DELIVERY</span>
             <span aria-hidden="true">·</span>
             <span className="text-emerald-400">END-TO-END ARCHITECTURE</span>

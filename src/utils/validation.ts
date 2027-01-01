@@ -25,18 +25,31 @@ export interface ValidationResult {
   sanitizedData: InquiryFormData;
 }
 
+export const INQUIRY_FIELD_LIMITS = {
+  fullNameMin: 2,
+  fullNameMax: 100,
+  emailMax: 254,
+  companyNameMax: 100,
+  phoneMin: 7,
+  phoneMax: 30,
+  projectDescriptionMin: 10,
+  projectDescriptionMax: 2000,
+} as const;
+
 /**
- * Validates email according to RFC 5321 length limits (max 254 chars) and standard RFC format.
- * Blocks embedded script tags, newlines, or control characters.
+ * Validates email according to RFC 5321 length limits (max 254 chars) and requires
+ * a valid domain and alphabetic TLD (2-63 chars). Blocks control characters and HTML brackets.
  */
 export function validateEmail(email: string): boolean {
   if (!email || typeof email !== 'string') return false;
+  if (email.length > INQUIRY_FIELD_LIMITS.emailMax) return false;
+  if (/[\r\n\x00-\x1F\x7F<>]/.test(email)) return false;
   const trimmed = email.trim();
-  if (trimmed.length > 254 || trimmed.length < 5) return false;
-  if (/[\r\n\x00-\x1F\x7F<>]/.test(trimmed)) return false;
+  if (trimmed.length > INQUIRY_FIELD_LIMITS.emailMax || trimmed.length < 5) return false;
 
-  // RFC-compliant safe regex (guarded against polynomial backtracking / ReDoS)
-  const re = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+  // Guarded against ReDoS and consecutive dots; requires domain + alphabetic TLD
+  const re =
+    /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,63}$/;
   return re.test(trimmed);
 }
 
@@ -46,21 +59,33 @@ export function validateEmail(email: string): boolean {
  */
 export function validateName(name: string): boolean {
   if (!name || typeof name !== 'string') return false;
+  if (name.length > INQUIRY_FIELD_LIMITS.fullNameMax) return false;
   const trimmed = name.trim();
-  if (trimmed.length < 2 || trimmed.length > 100) return false;
+  if (
+    trimmed.length < INQUIRY_FIELD_LIMITS.fullNameMin ||
+    trimmed.length > INQUIRY_FIELD_LIMITS.fullNameMax
+  ) {
+    return false;
+  }
   if (containsXSSPayload(trimmed)) return false;
   // Must contain at least one unicode letter or alphanumeric character
   return /[\p{L}\p{N}]/u.test(trimmed);
 }
 
 /**
- * Validates optional phone number format (between 7 and 25 characters when provided).
+ * Validates optional phone number format (between 7 and 30 characters when provided).
  */
 export function validatePhone(phone?: string): boolean {
   if (!phone || phone.trim() === '') return true; // Optional field
+  if (phone.length > INQUIRY_FIELD_LIMITS.phoneMax) return false;
   const trimmed = phone.trim();
-  if (trimmed.length < 7 || trimmed.length > 25) return false;
-  const re = /^[\d\+\-\(\)\s.]{7,25}$/;
+  if (
+    trimmed.length < INQUIRY_FIELD_LIMITS.phoneMin ||
+    trimmed.length > INQUIRY_FIELD_LIMITS.phoneMax
+  ) {
+    return false;
+  }
+  const re = /^[\d\+\-\(\)\s.]{7,30}$/;
   return re.test(trimmed);
 }
 
@@ -70,11 +95,18 @@ export function validatePhone(phone?: string): boolean {
 export function validateInquiryForm(data: InquiryFormData): ValidationResult {
   const errors: ValidationErrors = {};
 
-  const sanitizedFullName = sanitizeInput(data.fullName, 100);
-  const sanitizedEmail = sanitizeInput(data.email, 254);
-  const sanitizedCompanyName = data.companyName ? sanitizeInput(data.companyName, 120) : '';
-  const sanitizedPhone = data.phone ? sanitizeInput(data.phone, 30) : '';
-  const sanitizedProjectDescription = sanitizeInput(data.projectDescription, 5000);
+  const sanitizedFullName = sanitizeInput(data.fullName, INQUIRY_FIELD_LIMITS.fullNameMax);
+  const sanitizedEmail = sanitizeInput(data.email, INQUIRY_FIELD_LIMITS.emailMax);
+  const sanitizedCompanyName = data.companyName
+    ? sanitizeInput(data.companyName, INQUIRY_FIELD_LIMITS.companyNameMax)
+    : '';
+  const sanitizedPhone = data.phone
+    ? sanitizeInput(data.phone, INQUIRY_FIELD_LIMITS.phoneMax)
+    : '';
+  const sanitizedProjectDescription = sanitizeInput(
+    data.projectDescription,
+    INQUIRY_FIELD_LIMITS.projectDescriptionMax
+  );
 
   // Validate Full Name
   if (!validateName(data.fullName)) {
@@ -87,14 +119,28 @@ export function validateInquiryForm(data: InquiryFormData): ValidationResult {
 
   // Validate Work Email
   if (!validateEmail(data.email)) {
-    errors.email = 'Please provide a valid work email address (max 254 characters).';
+    errors.email =
+      'Please enter a valid work email with a domain and TLD (e.g., name@company.com).';
+  }
+
+  // Validate Company Name if provided
+  if (data.companyName && data.companyName.trim() !== '') {
+    if (containsXSSPayload(data.companyName)) {
+      errors.companyName = 'Security warning: Invalid characters or script tags detected.';
+    } else if (data.companyName.length > INQUIRY_FIELD_LIMITS.companyNameMax) {
+      errors.companyName = `Company name must not exceed ${INQUIRY_FIELD_LIMITS.companyNameMax} characters.`;
+    }
   }
 
   // Validate Project Brief
-  if (!data.projectDescription || data.projectDescription.trim().length < 10) {
+  if (
+    !data.projectDescription ||
+    data.projectDescription.trim().length < INQUIRY_FIELD_LIMITS.projectDescriptionMin
+  ) {
     errors.projectDescription = 'Please describe your project or goal (minimum 10 characters).';
-  } else if (data.projectDescription.length > 5000) {
-    errors.projectDescription = 'Project description exceeds maximum length of 5,000 characters.';
+  } else if (data.projectDescription.length > INQUIRY_FIELD_LIMITS.projectDescriptionMax) {
+    errors.projectDescription =
+      'Project description exceeds maximum length of 2,000 characters.';
   } else if (containsXSSPayload(data.projectDescription)) {
     errors.projectDescription = 'Security warning: Script tags or unsafe HTML are not permitted.';
   }
@@ -111,7 +157,8 @@ export function validateInquiryForm(data: InquiryFormData): ValidationResult {
   // Validate Telephone if provided
   if (data.phone && data.phone.trim() !== '') {
     if (!validatePhone(data.phone)) {
-      errors.phone = 'Please enter a valid telephone format (e.g. +1 555-019-2834).';
+      errors.phone =
+        'Please enter a valid telephone number (7 to 30 characters, e.g. +1 555-019-2834).';
     }
   }
 

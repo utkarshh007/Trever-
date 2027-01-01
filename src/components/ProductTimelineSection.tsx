@@ -104,7 +104,7 @@ export default function ProductTimelineSection() {
                         <div className="text-xs text-slate-400 leading-relaxed">{stage.subtitle}</div>
                       </div>
                     </div>
-                    <span className="text-[11px] font-mono text-emerald-400 shrink-0 mt-0.5">
+                    <span className="text-xs sm:text-sm font-mono text-emerald-400 shrink-0 mt-0.5">
                       {stage.architectureState}
                     </span>
                   </button>

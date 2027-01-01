@@ -114,7 +114,7 @@ export default function WorkSection() {
                   <div className="grid grid-cols-2 gap-3.5 p-4 rounded-xl bg-[#070b0e]/90 border border-slate-800/85">
                     {project.impactMetrics.map((metric, mIdx) => (
                       <div key={mIdx} className="flex flex-col gap-1">
-                        <div className="text-[11px] font-mono text-slate-400">
+                        <div className="text-xs font-mono text-slate-400">
                           {metric.label}
                         </div>
                         <div className="text-xs sm:text-sm font-bold font-mono text-emerald-400">

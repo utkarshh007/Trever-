@@ -2,6 +2,21 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+
+const FIELD_LIMITS = [
+    'fullName' => 100,
+    'email' => 254,
+    'companyName' => 100,
+    'phone' => 30,
+    'projectDescription' => 2000,
+    'selectedServiceItem' => 100,
+    'platformItem' => 50,
+    'complexity' => 40,
+    'estimatedCostRange' => 60,
+    'recommendedTeamSummary' => 300,
+];
 
 function respond(int $status, array $body): never
 {
@@ -10,86 +25,247 @@ function respond(int $status, array $body): never
     exit;
 }
 
+function readEnvValue(string $key): string
+{
+    $value = getenv($key);
+    if (is_string($value) && trim($value) !== '') {
+        return trim($value);
+    }
+
+    foreach ([$_ENV, $_SERVER] as $source) {
+        if (isset($source[$key]) && is_string($source[$key]) && trim($source[$key]) !== '') {
+            return trim($source[$key]);
+        }
+    }
+
+    return '';
+}
+
+function utf8Length(string $value): int
+{
+    if (function_exists('mb_strlen')) {
+        return mb_strlen($value, 'UTF-8');
+    }
+
+    $count = preg_match_all('/./us', $value);
+    return $count === false ? strlen($value) : $count;
+}
+
+function sanitizeText(string $value, bool $preserveNewlines = false): string
+{
+    $cleaned = str_replace(["\r\n", "\r"], "\n", $value);
+    // Remove HTML/script tags and angle brackets so downstream webhooks/SMTP stay clean.
+    $cleaned = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $cleaned) ?? $cleaned;
+    $cleaned = strip_tags($cleaned);
+    $cleaned = str_replace(['<', '>'], '', $cleaned);
+
+    if ($preserveNewlines) {
+        // Strip control characters except tab and newline.
+        $cleaned = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/\n{3,}/', "\n\n", $cleaned) ?? $cleaned;
+    } else {
+        // Replace all ASCII control characters with a single space and collapse spaces.
+        $cleaned = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/\s{2,}/', ' ', $cleaned) ?? $cleaned;
+    }
+
+    return trim($cleaned);
+}
+
+function isValidEmailAddress(string $email): bool
+{
+    if ($email === '' || utf8Length($email) > FIELD_LIMITS['email']) {
+        return false;
+    }
+    if (str_contains($email, '..') || preg_match('/[\r\n\0]/', $email) === 1) {
+        return false;
+    }
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return false;
+    }
+
+    return preg_match(
+        '/^[A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/',
+        $email
+    ) === 1;
+}
+
+function requireStringField(
+    array $data,
+    string $key,
+    string $label,
+    int $maxLength,
+    bool $preserveNewlines = false
+): string {
+    if (!array_key_exists($key, $data)) {
+        respond(400, ['ok' => false, 'error' => "{$label} is required."]);
+    }
+    if (!is_string($data[$key])) {
+        respond(400, ['ok' => false, 'error' => "{$label} must be a string."]);
+    }
+
+    $sanitized = sanitizeText($data[$key], $preserveNewlines);
+    if ($sanitized === '') {
+        respond(400, ['ok' => false, 'error' => "{$label} cannot be empty."]);
+    }
+    if (utf8Length($sanitized) > $maxLength) {
+        respond(400, ['ok' => false, 'error' => "{$label} must be {$maxLength} characters or fewer."]);
+    }
+
+    return $sanitized;
+}
+
+function optionalStringField(
+    array $data,
+    string $key,
+    string $label,
+    int $maxLength,
+    bool $preserveNewlines = false
+): string {
+    if (!array_key_exists($key, $data)) {
+        return '';
+    }
+    if (!is_string($data[$key])) {
+        respond(400, ['ok' => false, 'error' => "{$label} must be a string."]);
+    }
+
+    $sanitized = sanitizeText($data[$key], $preserveNewlines);
+    if (utf8Length($sanitized) > $maxLength) {
+        respond(400, ['ok' => false, 'error' => "{$label} must be {$maxLength} characters or fewer."]);
+    }
+
+    return $sanitized;
+}
+
+function optionalStringArrayField(
+    array $data,
+    string $key,
+    string $label,
+    int $itemMaxLength,
+    int $maxItems = 20
+): array {
+    if (!array_key_exists($key, $data)) {
+        return [];
+    }
+    if (!is_array($data[$key]) || !array_is_list($data[$key])) {
+        respond(400, ['ok' => false, 'error' => "{$label} must be an array of strings."]);
+    }
+    if (count($data[$key]) > $maxItems) {
+        respond(400, ['ok' => false, 'error' => "{$label} cannot contain more than {$maxItems} items."]);
+    }
+
+    $result = [];
+    foreach ($data[$key] as $item) {
+        if (!is_string($item)) {
+            respond(400, ['ok' => false, 'error' => "Each item in {$label} must be a string."]);
+        }
+        $clean = sanitizeText($item);
+        if ($clean === '') {
+            continue;
+        }
+        if (utf8Length($clean) > $itemMaxLength) {
+            respond(400, ['ok' => false, 'error' => "Each item in {$label} must be {$itemMaxLength} characters or fewer."]);
+        }
+        $result[] = $clean;
+    }
+
+    return $result;
+}
+
+function optionalNonNegativeNumberString(array $data, string $key, string $label): string
+{
+    if (!array_key_exists($key, $data)) {
+        return 'Not provided';
+    }
+    $value = $data[$key];
+    if ((!is_int($value) && !is_float($value)) || is_nan((float) $value) || $value < 0) {
+        respond(400, ['ok' => false, 'error' => "{$label} must be a non-negative number."]);
+    }
+
+    return (string) (int) round((float) $value);
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
-    respond(405, ['error' => 'Method not allowed.']);
+    respond(405, ['ok' => false, 'error' => 'Method not allowed.']);
 }
 
 $rawBody = file_get_contents('php://input');
-if ($rawBody === false || strlen($rawBody) > 32768) {
-    respond(400, ['error' => 'Invalid request body.']);
+if ($rawBody === false || $rawBody === '' || strlen($rawBody) > 65536) {
+    respond(400, ['ok' => false, 'error' => 'Invalid request body.']);
 }
 
 $inquiry = json_decode($rawBody, true);
-if (!is_array($inquiry)) {
-    respond(400, ['error' => 'Invalid request body.']);
+if (json_last_error() !== JSON_ERROR_NONE || !is_array($inquiry) || ($inquiry !== [] && array_is_list($inquiry))) {
+    respond(400, ['ok' => false, 'error' => 'Request body must be a valid JSON object.']);
 }
 
-function cleanText(mixed $value, int $maxLength): string
-{
-    if (!is_string($value)) {
-        return '';
-    }
-
-    $value = trim($value);
-    if (preg_match_all('/./us', $value, $characters) === false) {
-        return '';
-    }
-
-    return implode('', array_slice($characters[0], 0, $maxLength));
+$name = requireStringField($inquiry, 'fullName', 'fullName', FIELD_LIMITS['fullName']);
+$email = requireStringField($inquiry, 'email', 'email', FIELD_LIMITS['email']);
+if (!isValidEmailAddress($email)) {
+    respond(400, ['ok' => false, 'error' => 'Please enter a valid email address with a domain and TLD.']);
 }
 
-function stringField(array $data, string $key, int $maxLength): string
-{
-    return cleanText($data[$key] ?? '', $maxLength);
+$company = optionalStringField($inquiry, 'companyName', 'companyName', FIELD_LIMITS['companyName']);
+$phone = optionalStringField($inquiry, 'phone', 'phone', FIELD_LIMITS['phone']);
+$description = requireStringField(
+    $inquiry,
+    'projectDescription',
+    'projectDescription',
+    FIELD_LIMITS['projectDescription'],
+    true
+);
+if (utf8Length($description) < 10) {
+    respond(400, ['ok' => false, 'error' => 'projectDescription must be at least 10 characters.']);
 }
 
-$name = stringField($inquiry, 'fullName', 100);
-$email = stringField($inquiry, 'email', 254);
-$company = stringField($inquiry, 'companyName', 120);
-$phone = stringField($inquiry, 'phone', 30);
-$description = stringField($inquiry, 'projectDescription', 5000);
+$services = optionalStringArrayField(
+    $inquiry,
+    'selectedServices',
+    'selectedServices',
+    FIELD_LIMITS['selectedServiceItem']
+);
+$platforms = optionalStringArrayField(
+    $inquiry,
+    'platforms',
+    'platforms',
+    FIELD_LIMITS['platformItem']
+);
+$complexity = optionalStringField($inquiry, 'complexity', 'complexity', FIELD_LIMITS['complexity']);
+$estimatedCostRange = optionalStringField(
+    $inquiry,
+    'estimatedCostRange',
+    'estimatedCostRange',
+    FIELD_LIMITS['estimatedCostRange']
+);
+$recommendedTeamSummary = optionalStringField(
+    $inquiry,
+    'recommendedTeamSummary',
+    'recommendedTeamSummary',
+    FIELD_LIMITS['recommendedTeamSummary']
+);
+$weeksMin = optionalNonNegativeNumberString($inquiry, 'estimatedWeeksMin', 'estimatedWeeksMin');
+$weeksMax = optionalNonNegativeNumberString($inquiry, 'estimatedWeeksMax', 'estimatedWeeksMax');
 
-if (
-    preg_match_all('/./us', $name) < 2 ||
-    !filter_var($email, FILTER_VALIDATE_EMAIL) ||
-    preg_match_all('/./us', $description) < 10
-) {
-    respond(400, ['error' => 'Please provide a valid name, email, and project description.']);
+$recipient = readEnvValue('ZOHO_RECIPIENT_EMAIL');
+if ($recipient === '') {
+    $recipient = 'trever@hypepensec.com';
+}
+$sender = readEnvValue('DEMO_MAIL_FROM');
+if ($sender === '') {
+    $sender = readEnvValue('ZOHO_MAIL_USER');
 }
 
-$recipient = getenv('ZOHO_RECIPIENT_EMAIL') ?: 'trever@hypepensec.com';
-$sender = getenv('DEMO_MAIL_FROM') ?: (getenv('ZOHO_MAIL_USER') ?: '');
-if (!filter_var($recipient, FILTER_VALIDATE_EMAIL) || !filter_var($sender, FILTER_VALIDATE_EMAIL)) {
-    error_log('Get Demo email is not configured: set ZOHO_RECIPIENT_EMAIL and DEMO_MAIL_FROM.');
-    respond(500, ['error' => 'Email delivery is not configured. Please contact us directly.']);
+if (!isValidEmailAddress($recipient) || !isValidEmailAddress($sender)) {
+    error_log('Get Demo email is not configured: set ZOHO_RECIPIENT_EMAIL and DEMO_MAIL_FROM (or ZOHO_MAIL_USER).');
+    respond(503, [
+        'ok' => false,
+        'error' => 'Email delivery is not configured on this server. Set DEMO_MAIL_FROM or ZOHO_MAIL_USER.',
+    ]);
 }
 
-$services = $inquiry['selectedServices'] ?? [];
-if (!is_array($services)) {
-    $services = [];
-}
-$services = array_values(array_filter(
-    array_map(
-        static fn ($service): string => cleanText($service, 100),
-        $services
-    ),
-    static fn (string $service): bool => $service !== ''
-));
-$platforms = $inquiry['platforms'] ?? [];
-if (!is_array($platforms)) {
-    $platforms = [];
-}
-$platforms = array_values(array_filter(
-    array_map(static fn ($platform): string => cleanText($platform, 50), $platforms),
-    static fn (string $platform): bool => $platform !== ''
-));
-$weeksMin = is_numeric($inquiry['estimatedWeeksMin'] ?? null)
-    ? (string) max(0, (int) $inquiry['estimatedWeeksMin'])
-    : 'Not provided';
-$weeksMax = is_numeric($inquiry['estimatedWeeksMax'] ?? null)
-    ? (string) max(0, (int) $inquiry['estimatedWeeksMax'])
-    : 'Not provided';
+$safeSender = str_replace(["\r", "\n"], '', $sender);
+$safeReplyTo = str_replace(["\r", "\n"], '', $email);
 
 $lines = [
     'New Get Demo request received from the Trever website.',
@@ -99,26 +275,26 @@ $lines = [
     'Company: ' . ($company !== '' ? $company : 'Not provided'),
     'Phone: ' . ($phone !== '' ? $phone : 'Not provided'),
     'Services: ' . ($services !== [] ? implode(', ', $services) : 'Not provided'),
-    'Complexity: ' . $stringField($inquiry, 'complexity', 40),
+    'Complexity: ' . ($complexity !== '' ? $complexity : 'Not provided'),
     'Platforms: ' . ($platforms !== [] ? implode(', ', $platforms) : 'Not provided'),
     'Estimated delivery: ' . $weeksMin . ' - ' . $weeksMax . ' weeks',
-    'Estimated budget: ' . stringField($inquiry, 'estimatedCostRange', 60),
-    'Recommended team: ' . stringField($inquiry, 'recommendedTeamSummary', 300),
+    'Estimated budget: ' . ($estimatedCostRange !== '' ? $estimatedCostRange : 'Not provided'),
+    'Recommended team: ' . ($recommendedTeamSummary !== '' ? $recommendedTeamSummary : 'Not provided'),
     '',
     'Project brief:',
     $description,
 ];
 
 $headers = [
-    'From: Trever Website <' . $sender . '>',
-    'Reply-To: ' . $email,
+    'From: Trever Website <' . $safeSender . '>',
+    'Reply-To: ' . $safeReplyTo,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
 ];
 
-if (!mail($recipient, 'New Trever Get Demo request', implode("\r\n", $lines), implode("\r\n", $headers))) {
+if (!@mail($recipient, 'New Trever Get Demo request', implode("\r\n", $lines), implode("\r\n", $headers))) {
     error_log('PHP mail() failed to send a Get Demo notification.');
-    respond(500, ['error' => 'We could not send your demo request. Please try again later.']);
+    respond(500, ['ok' => false, 'error' => 'We could not send your demo request. Please try again later.']);
 }
 
-respond(200, ['ok' => true]);
+respond(200, ['ok' => true, 'timestamp' => gmdate('c')]);

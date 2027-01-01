@@ -240,7 +240,7 @@ export default function HyperFramesShowcase({ scrollScrubProgress }: HyperFrames
         <div className="relative z-10 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
           {/* Left 7 Cols: Active Scene Narrative */}
           <div className="sm:col-span-7 flex flex-col gap-3.5 text-left">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-emerald-400">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono text-emerald-400">
               <span className="whitespace-nowrap font-semibold">{activeScene.kicker}</span>
             </div>
 
@@ -383,6 +383,7 @@ export default function HyperFramesShowcase({ scrollScrubProgress }: HyperFrames
                     alt="Trever Cube Logo"
                     width="36"
                     height="36"
+                    decoding="async"
                     className="w-full h-full object-contain"
                   />
                 </div>
@@ -466,10 +467,10 @@ export default function HyperFramesShowcase({ scrollScrubProgress }: HyperFrames
                     : 'bg-[#070b0e]/80 border-slate-800/80 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <div className="text-[10px] font-mono text-emerald-400 font-semibold">
+                <div className="text-xs font-mono text-emerald-400 font-semibold">
                   {scene.code}
                 </div>
-                <div className="text-[10px] font-medium truncate mt-0.5">
+                <div className="text-xs font-medium truncate mt-0.5">
                   {scene.shortLabel}
                 </div>
               </button>

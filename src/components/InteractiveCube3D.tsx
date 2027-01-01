@@ -477,16 +477,16 @@ export default function InteractiveCube3D() {
       {selectedNode && (
         <div className="absolute top-16 left-4 z-10 max-w-xs p-3.5 rounded-xl glass-panel border border-emerald-500/30 bg-slate-950/80 shadow-xl transition-all duration-300">
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[10px] font-mono font-semibold text-emerald-400 uppercase tracking-widest">
+            <span className="text-xs font-mono font-semibold text-emerald-400 uppercase tracking-widest">
               {selectedNode.category}
             </span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800/50">
+            <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800/50">
               {selectedNode.metric}
             </span>
           </div>
           <h4 className="text-sm font-bold text-white mb-1">{selectedNode.title}</h4>
           <p className="text-xs text-slate-300 leading-relaxed mb-2">{selectedNode.description}</p>
-          <div className="text-[10px] font-mono text-slate-400 flex items-center gap-1">
+          <div className="text-xs font-mono text-slate-400 flex items-center gap-1">
             <Zap className="w-3 h-3 text-emerald-400 shrink-0" />
             <span>Click nodes to inspect architecture components</span>
           </div>

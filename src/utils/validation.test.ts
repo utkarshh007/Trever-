@@ -6,6 +6,11 @@ test('validateEmail validates RFC compliant email addresses', () => {
   assert.equal(validateEmail('engineering@trever.dev'), true);
   assert.equal(validateEmail('alex.smith@company.co.uk'), true);
   assert.equal(validateEmail('invalid-email'), false);
+  assert.equal(validateEmail('tester@'), false);
+  assert.equal(validateEmail('tester@localhost'), false);
+  assert.equal(validateEmail('tester@example.123'), false);
+  assert.equal(validateEmail('tester@example.c'), false);
+  assert.equal(validateEmail('tester..name@example.com'), false);
   assert.equal(validateEmail(''), false);
 });
 
@@ -47,4 +52,33 @@ test('validateInquiryForm verifies full inquiry form data', () => {
   assert.ok(invalidResult.errors.email);
   assert.ok(invalidResult.errors.projectDescription);
   assert.ok(invalidResult.errors.selectedServices);
+});
+
+test('validateInquiryForm enforces backend-aligned field max lengths', () => {
+  const oversizedResult = validateInquiryForm({
+    fullName: 'A'.repeat(101),
+    email: 'john@example.com',
+    companyName: 'C'.repeat(101),
+    phone: '1'.repeat(31),
+    projectDescription: 'D'.repeat(2001),
+    selectedServices: ['custom-software'],
+  });
+
+  assert.equal(oversizedResult.isValid, false);
+  assert.ok(oversizedResult.errors.fullName);
+  assert.ok(oversizedResult.errors.companyName);
+  assert.ok(oversizedResult.errors.phone);
+  assert.ok(oversizedResult.errors.projectDescription);
+
+  const boundaryValidResult = validateInquiryForm({
+    fullName: 'A'.repeat(100),
+    email: 'john@example.com',
+    companyName: 'C'.repeat(100),
+    phone: '1'.repeat(30),
+    projectDescription: 'D'.repeat(2000),
+    selectedServices: ['custom-software'],
+  });
+
+  assert.equal(boundaryValidResult.isValid, true);
+  assert.equal(Object.keys(boundaryValidResult.errors).length, 0);
 });
