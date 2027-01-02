@@ -1,7 +1,14 @@
 node_modules/
 build/
 dist/
+release/
 coverage/
+
+# Bun is the source of truth (bun.lock). npm/yarn/pnpm still work locally,
+# but their lockfiles are ignored so they don't conflict with bun.lock.
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
 .DS_Store
 *.log
 .env*
