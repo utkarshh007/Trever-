@@ -187,18 +187,23 @@ To verify after a deploy, submit the "Get a Demo" form and confirm the email arr
 
 ### Automated deploy (GitHub Actions)
 
-`.github/workflows/deploy-hostinger.yml` runs on every push to `main` (and manual dispatch):
+`.github/workflows/deploy-hostinger.yml` runs on every push to `main` (and manual dispatch)
+and publishes to the live site **trever.si**:
 
 1. Install with Bun (`--frozen-lockfile`)
 2. Type-check (`bun run lint`)
-3. Build (`bun run build`)
-4. Deploy `dist/` to Hostinger over FTPS
+3. Test (`bun run test`)
+4. Build (`bun run build`)
+5. Deploy `dist/` to trever.si over FTPS
 
-Required GitHub Actions secrets: `HYPENSEC_FTP_SERVER`, `HYPENSEC_FTP_USERNAME`,
-`HYPENSEC_FTP_PASSWORD`, `HYPENSEC_FTP_SERVER_DIR`.
+Required GitHub Actions secrets (trever.si's own FTP credentials): `TREVER_SI_FTP_SERVER`,
+`TREVER_SI_FTP_USERNAME`, `TREVER_SI_FTP_PASSWORD`, `TREVER_SI_FTP_SERVER_DIR` (the docroot,
+e.g. `/public_html`).
 
 Because only the static `dist/` output is deployed (by either method), the PHP endpoint
-(copied from `public/`) is what serves inquiries in production.
+(copied from `public/`) is what serves inquiries in production. For the form to send email,
+set `DEMO_MAIL_FROM` (a verified sender on the site's domain) and `ZOHO_RECIPIENT_EMAIL` on
+the trever.si host, and make sure PHP `mail()` is enabled.
 
 ---
 

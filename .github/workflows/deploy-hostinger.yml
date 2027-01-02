@@ -35,30 +35,30 @@ jobs:
       - name: Build site
         run: bun run build
 
-      - name: Validate Hostinger directory
+      - name: Validate trever.si directory
         id: hostinger-dir
         env:
-          FTP_SERVER: ${{ secrets.HYPENSEC_FTP_SERVER }}
-          FTP_USERNAME: ${{ secrets.HYPENSEC_FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.HYPENSEC_FTP_PASSWORD }}
-          FTP_SERVER_DIR: ${{ secrets.HYPENSEC_FTP_SERVER_DIR }}
+          FTP_SERVER: ${{ secrets.TREVER_SI_FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.TREVER_SI_FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.TREVER_SI_FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.TREVER_SI_FTP_SERVER_DIR }}
         run: |
           if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USERNAME" ] || [ -z "$FTP_PASSWORD" ]; then
-            echo "Set HYPENSEC_FTP_SERVER, HYPENSEC_FTP_USERNAME, and HYPENSEC_FTP_PASSWORD in GitHub Actions secrets." >&2
+            echo "Set TREVER_SI_FTP_SERVER, TREVER_SI_FTP_USERNAME, and TREVER_SI_FTP_PASSWORD in GitHub Actions secrets." >&2
             exit 1
           fi
           if [ -z "$FTP_SERVER_DIR" ]; then
-            echo "HYPENSEC_FTP_SERVER_DIR is required." >&2
+            echo "TREVER_SI_FTP_SERVER_DIR is required." >&2
             exit 1
           fi
           printf 'server_dir=%s/\n' "${FTP_SERVER_DIR%/}" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy to Hostinger
+      - name: Deploy to trever.si
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
-          server: ${{ secrets.HYPENSEC_FTP_SERVER }}
-          username: ${{ secrets.HYPENSEC_FTP_USERNAME }}
-          password: ${{ secrets.HYPENSEC_FTP_PASSWORD }}
+          server: ${{ secrets.TREVER_SI_FTP_SERVER }}
+          username: ${{ secrets.TREVER_SI_FTP_USERNAME }}
+          password: ${{ secrets.TREVER_SI_FTP_PASSWORD }}
           protocol: ftps
           port: 21
           local-dir: dist/
